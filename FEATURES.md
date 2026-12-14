@@ -25,12 +25,13 @@
 | SafeMap/OrderedMap、文件树过滤、格式化/压缩/磁盘空间 | 已实现，测试通过 |
 | logger/retry/errx 下游旧 API 精确兼容 | 精确兼容按用户确认跳过；通用入口已实现 |
 | CI、CHANGELOG、CONTRIBUTING、模块版本标签 | 已实现；23 模块 CI 与集成检查通过，v0.1.0 按模块发布 |
-| 周期任务（scheduler）、服务端 HTTP 辅助（httpx）、认证原语（authutil）| v0.2.0 新增，实现与本地测试通过；尚未发布标签 |
+| 周期任务（scheduler）、服务端 HTTP 辅助（httpx）、认证原语（authutil）| 已实现，26 模块 CI、集成与压力/模糊测试通过，按模块发布（新模块 v0.1.0，增强模块 v0.2.0） |
 | LICENSE | MIT，已添加 |
 
 ## 验证与排除项
 
 - 实现提交 `2794348` 的 [GitHub Actions](https://github.com/bkcarlos/goparts/actions/runs/37215012725) 全部通过：23 模块 race/cover、vet、govulncheck、Windows 编译及独立集成任务。
+- 实现提交 `af8895e` 的 [GitHub Actions](https://github.com/bkcarlos/goparts/actions/runs/49330339979) 全部通过：26 模块 race/cover、vet、govulncheck、Windows 编译，以及 `integration`、`robustness`（stress + fuzz）任务。
 - 本地 macOS/arm64 完整 `make check` 通过，最后的小修复另做针对性回归；发布记录见 [VALIDATION.md](VALIDATION.md)。
 - 漏洞扫描结论为未发现可达漏洞；依赖模块可能含未导入包的公告，不等于整份依赖树没有任何公告。
 - 明确跳过：BOS 专有协议、无法获得源码的 toolkits/common 精确接口兼容。通用 artifact 和便捷 API 已实现。

@@ -66,18 +66,15 @@ ssh/cache/redis 要求 Go 1.26+，其余模块声明 Go 1.21；完整 workspace 
 未进行真实飞书授权、真实 OSS 上传、付费模型请求或生产主机连接；这些需使用实际应用权限
 和部署配置联调。未接入 BOS 专有协议，未声明兼容不可访问的 toolkits 旧接口格式；用户已明确跳过。
 
-## v0.2.0 候选（未发布）本地验证
+## v0.2.0（及 3 个新模块 v0.1.0）发布验证
 
-日期：2026-12-14（Asia/Shanghai，macOS/arm64，沙箱环境）。范围：middleware、ratelimit、workerpool、apperror、lifecycle、config、cache、logger 的增量改动，
-以及新模块 scheduler、httpx、authutil（共 26 个模块）。
+日期：2026-12-14（Asia/Shanghai）。范围：middleware、ratelimit、workerpool、apperror、lifecycle、config、cache、logger 升级至 `v0.2.0`，
+以及新模块 scheduler、httpx、authutil 首次发布 `v0.1.0`（仓库共 26 个模块）。
 
-- 已执行：上述 11 个模块 `GOWORK=off go vet`、`go test -race -cover`、`GOOS=windows GOARCH=amd64 go build` 全部通过；gofmt 无差异；
-  authutil 重定向模糊测试 8 秒无失败；新增 `tests/login_flow_test.go` 的两个跨模块用例通过。
-- 新模块覆盖率：scheduler 93.1%、httpx 84.4%、authutil 93.8%。
-- 沙箱外补充验证（本机 Go 1.26.0 工具链，漏洞扫描另用补丁工具链）：
-  - `make check`（26 模块 race/cover/vet + `tests/` 集成，含 `cache/redis` 和 httptest 用例）全部通过。
-  - `make stress`（20 轮，含 scheduler）和 `make fuzz`（download、llm、authutil 各 10 秒）通过。
-  - govulncheck：本机 Go 1.26.0 会报告标准库公告（net/http、crypto/tls 等，对 middleware、httpx、lifecycle 等均出现，包括 ssh 的 asn1/net 公告），
-    它们由工具链补丁版本修复，而非模块代码；改用 go1.26.12 重新扫描 scheduler、httpx、authutil、middleware、lifecycle、ratelimit、workerpool、apperror、config、cache、logger，均为 No vulnerabilities。
-    其余既有模块（含 ssh）未在补丁工具链上重扫；CI 使用 `go-version: stable`，发布前以 CI 结果为准。
-- 未执行：远程 CI。
+- 本地 macOS/arm64：
+  - 上述 11 个模块 `GOWORK=off go vet`、`go test -race -cover`、`GOOS=windows GOARCH=amd64 go build` 全部通过；gofmt 无差异；新增 `tests/login_flow_test.go` 跨模块用例通过。
+  - 新模块覆盖率：scheduler 93.1%、httpx 84.4%、authutil 93.8%。
+  - `make check`（26 模块 race/cover/vet + `tests/` 集成，含 `cache/redis` 和 httptest 用例）、`make stress`（20 轮，含 scheduler）和 `make fuzz`（download、llm、authutil 各 10 秒）全部通过。
+  - govulncheck：本机 Go 1.26.0 报告标准库公告，改用补丁工具链 go1.26.12 扫描本次涉及的 11 个模块均为 No vulnerabilities。
+- [实现提交 af8895e 的远程 CI](https://github.com/bkcarlos/goparts/actions/runs/49330339979)：26 个模块任务（race/cover、vet、govulncheck、Windows/amd64 编译）、`integration` 和 `robustness`（stress + fuzz）全部成功。
+- 发布标签：`middleware/v0.2.0`、`ratelimit/v0.2.0`、`workerpool/v0.2.0`、`apperror/v0.2.0`、`lifecycle/v0.2.0`、`config/v0.2.0`、`cache/v0.2.0`、`logger/v0.2.0`，以及 `scheduler/v0.1.0`、`httpx/v0.1.0`、`authutil/v0.1.0`。

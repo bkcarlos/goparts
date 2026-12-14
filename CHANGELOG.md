@@ -1,8 +1,8 @@
 # Changelog
 
-## 未发布（v0.2.0 计划）
+## v0.2.0 — 2026-12-14
 
-均为向后兼容的增量改动（`middleware.Middleware` 改为类型别名，除非为其定义过方法）。
+8 个已有模块发布 `v0.2.0`（`middleware`、`ratelimit`、`workerpool`、`apperror`、`lifecycle`、`config`、`cache`、`logger`），3 个新模块首次发布 `v0.1.0`（`scheduler`、`httpx`、`authutil`）；其余模块无改动不发新标签。均为向后兼容的增量改动（`middleware.Middleware` 改为类型别名，除非为其定义过方法）。
 
 - middleware：`Middleware` 类型别名；`WithErrorHandler`/`HTTPError` 可注入错误渲染（Recover、BodyLimit、CORS、AuthBearer）；Recover 不再覆盖已写出的响应；
   泛型 `Auth[P]`/`Principal[P]`（401/403 区分、自定义 WWW-Authenticate 与 RFC 9728 `BearerChallenge`）；
