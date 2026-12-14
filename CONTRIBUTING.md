@@ -11,7 +11,7 @@ cache/redis 是可选嵌套模块，须单独测试和发布。ssh 与 cache/red
 make check
 # 并发状态、取消与关闭测试重复 20 轮，可用 STRESS_COUNT 调整：
 make stress
-# 两个解析入口分别执行 10 秒模糊测试，可用 FUZZTIME=1m 延长：
+# 三个解析/校验入口（download、llm、authutil 重定向）分别执行 10 秒模糊测试，可用 FUZZTIME=1m 延长：
 make fuzz
 # 安装工具后额外检查可调用的漏洞：
 go install golang.org/x/vuln/cmd/govulncheck@v1.8.0

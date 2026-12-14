@@ -11,7 +11,7 @@
 4. 生成代码前核对构造参数、返回值、身份、错误和资源所有权。
 5. 在使用方项目编译和测试；只在实际执行过验证时报告通过。
 
-仓库包含 **23 个独立 module**，根目录没有 go.mod。普通模块最低 Go 1.21，ssh 和 cache/redis
+仓库包含 **26 个独立 module**，根目录没有 go.mod。普通模块最低 Go 1.21，ssh 和 cache/redis
 最低 Go 1.26；整个仓库的 go.work 要求 Go 1.26。每个模块独立初始化，没有 `goparts.New()` 统一入口。
 
 ## 在使用方项目读取安装版本
@@ -34,7 +34,7 @@ go doc github.com/bkcarlos/goparts/logger.New
 本次指南在 v0.1.0 之后加入，已发布的 v0.1.0 标签不会因此变化。
 
 模块 ZIP 以具体 module 目录为边界，根仓库文档不会自动包含进每个子模块，嵌套 module 也独立分发。
-因此每个 module 内都有短指南；**只安装 logger 不会获得其他 22 个模块的源码或根目录总索引**。
+因此每个 module 内都有短指南；**只安装 logger 不会获得其他 25 个模块的源码或根目录总索引**。
 规则参考 [Go module ZIP 文件](https://go.dev/ref/mod#zip-files)。
 
 版本标签使用 `<module>/vX.Y.Z`，安装参数是 `github.com/bkcarlos/goparts/<module>@vX.Y.Z`。
@@ -70,6 +70,9 @@ go doc github.com/bkcarlos/goparts/logger.New
 | SSH/SFTP | [ssh](ssh/AI_GUIDE.md) | `NewSSHClient`、`SSHConfig`、`Client.ExecuteCommand` |
 | 应用版本分发 | [version](version/AI_GUIDE.md) | `StorageProvider`、`Publisher.UploadRelease`、`Updater.Update` |
 | 已有制品目录 | [artifact](artifact/AI_GUIDE.md) | `NewHTTPBackend`、`PackageManager`、`Backend` |
+| 周期任务调度 | [scheduler](scheduler/AI_GUIDE.md) | `New`、`Scheduler.Add`、`Scheduler.Run` |
+| 服务端 JSON/错误/分页/SPA | [httpx](httpx/AI_GUIDE.md) | `DecodeJSON`、`NewErrorResponder`、`SPAHandler` |
+| 口令哈希、令牌、PKCE、安全重定向 | [authutil](authutil/AI_GUIDE.md) | `NewPasswordHasher`、`NewPrefixedToken`、`ValidateRedirect` |
 
 ## 同模块子包的选择
 
@@ -172,7 +175,7 @@ storage/aliyun 创建 Backend → storage.New → 用 SourceFunc 把 Get 流交�
 
 ## 文档维护与验证
 
-新增/删除 module 时，同时更新这里的 23 模块索引、对应 AI_GUIDE.md、README 入口及 go.work/Makefile。
+新增/删除 module 时，同时更新这里的 26 模块索引、对应 AI_GUIDE.md、README 入口及 go.work/Makefile。
 API 改动时同步指南中的路由与调用约定，完整参数保留在源码及模块 README，避免复制大量易过期签名。
 示例应优先引用仓库内可编译源码或已验证的 README 完整函数。
 

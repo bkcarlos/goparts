@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [apperror, artifact, cache, cache/redis, config, download, feishu, filetree, httpclient, lifecycle, llm, logger, metrics, middleware, persistcache, ratelimit, retry, safemap, ssh, storage, utils, version, workerpool]
+        module: [apperror, artifact, cache, cache/redis, config, download, feishu, filetree, httpclient, lifecycle, llm, logger, metrics, middleware, persistcache, ratelimit, retry, safemap, ssh, storage, utils, version, workerpool, scheduler, httpx, authutil]
     defaults:
       run:
         working-directory: ${{ matrix.module }}

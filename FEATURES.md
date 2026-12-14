@@ -25,6 +25,7 @@
 | SafeMap/OrderedMap、文件树过滤、格式化/压缩/磁盘空间 | 已实现，测试通过 |
 | logger/retry/errx 下游旧 API 精确兼容 | 精确兼容按用户确认跳过；通用入口已实现 |
 | CI、CHANGELOG、CONTRIBUTING、模块版本标签 | 已实现；23 模块 CI 与集成检查通过，v0.1.0 按模块发布 |
+| 周期任务（scheduler）、服务端 HTTP 辅助（httpx）、认证原语（authutil）| v0.2.0 新增，实现与本地测试通过；尚未发布标签 |
 | LICENSE | MIT，已添加 |
 
 ## 验证与排除项

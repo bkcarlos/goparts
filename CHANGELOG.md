@@ -1,5 +1,23 @@
 # Changelog
 
+## 未发布（v0.2.0 计划）
+
+均为向后兼容的增量改动（`middleware.Middleware` 改为类型别名，除非为其定义过方法）。
+
+- middleware：`Middleware` 类型别名；`WithErrorHandler`/`HTTPError` 可注入错误渲染（Recover、BodyLimit、CORS、AuthBearer）；Recover 不再覆盖已写出的响应；
+  泛型 `Auth[P]`/`Principal[P]`（401/403 区分、自定义 WWW-Authenticate 与 RFC 9728 `BearerChallenge`）；
+  `AccessLogWith`（按路径降级/跳过、透传请求）与 `AccessEvent.RemoteAddr`；`SecurityHeaders`、`SameOriginCSRF`、`RealIP`/`ClientIP`/`ParseTrusted`。
+- ratelimit：`Keyed`（滑动/固定窗口，Check/Allow/Record/Take/Reset、惰性与显式过期清理）。
+- workerpool：`TrySubmit`（Pool/Stream，`ErrFull`）与 `Pool.SubmitWith`（入队超时与任务上下文分离）。
+- apperror：`Base.WithMessage/WithMessagef`、Option `WithMessage`、`Registry.MustRegister`。
+- lifecycle：`AddHTTPServer`、`AddHTTPListener`、`Every`。
+- config：`FormatDotEnv`（.env 解析与自动识别）、`OptionalFiles`、`FallbackFiles`、`IgnoreBlankEnv`，`TextUnmarshaler` 元素切片按逗号解析（JSON 数组写法保留）。
+- cache：`MemoryTyped[K,V]`（零序列化、RWMutex、singleflight）、`CodecLoader[T]`（Store 之上的编解码与坏数据自愈）；`Memory` 读路径改 RWMutex。
+- logger：`RedactConfig`（ExtraKeys/ExcludeKeys/ExtraPatterns）、`NewRedactingHandler`、单条豁免 `Plain(key, value)`。
+- 新模块 scheduler（命名周期作业：RunOnStart、Jitter、Timeout、不重入、panic 恢复、Trigger）、httpx（DecodeJSON/WriteJSON、ErrorResponder、ParsePage、SPAHandler）、
+  authutil（Argon2id PHC 口令与 DummyVerify、令牌与摘要、PKCE S256、ValidateRedirect）。三者首次标签均为 `<module>/v0.1.0`；authutil 依赖 `golang.org/x/crypto`（仅 argon2）。
+- middleware.HTTPError 增加 `HTTPStatus()`/`PublicMessage()`，便于 httpx 默认错误映射识别。
+
 ## v0.1.0 — 2026-10-05
 
 首批按模块独立发布，覆盖 23 个 Go modules。

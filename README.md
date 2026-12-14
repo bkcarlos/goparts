@@ -2,7 +2,7 @@
 
 面向 Go 服务的公共组件集合：日志、配置、HTTP、重试、生命周期、LLM、飞书、统一错误处理、对象存储与下载。**每个模块有独立的 `go.mod`，按需引用、分别初始化**，不需要创建全局 SDK 实例。
 
-基础模块要求 **Go 1.21+**；独立 `ssh` 和可选 `cache/redis` 模块要求 **Go 1.26+**，以使用当前依赖版本。完整仓库开发需要 Go 1.26+，建议使用受支持版本的最新补丁。共有 23 个独立模块，生产组件通过结构接口和回调组合，不需要统一 SDK 实例。`go.work` 仅用于本仓库开发。
+基础模块要求 **Go 1.21+**；独立 `ssh` 和可选 `cache/redis` 模块要求 **Go 1.26+**，以使用当前依赖版本。完整仓库开发需要 Go 1.26+，建议使用受支持版本的最新补丁。共有 26 个独立模块，生产组件通过结构接口和回调组合，不需要统一 SDK 实例。`go.work` 仅用于本仓库开发。
 
 第三方依赖按功能隔离：config 的 YAML、feishu 的 WebSocket/Protobuf/PBKDF2、llm/chat 的 JSON Schema、storage/aliyun 的 OSS SDK、metrics/otel 的 OTel、ssh 的 SSH/SFTP、cache/redis 的 Redis 客户端。具体版本见各模块 go.mod。
 
@@ -54,8 +54,8 @@
 | 编码错误、错误链、业务扩展、统一上报 | `github.com/bkcarlos/goparts/apperror` | `New`、`Wrap`、`Describe`、`NewReporter` | [apperror](apperror/README.md) |
 | 通用对象存储、阿里云 OSS 适配 | `github.com/bkcarlos/goparts/storage` | `New`、`PutFile`、`Get`、`List`、`PresignGet` | [storage](storage/README.md) |
 | HTTP / 任意数据源流式下载与校验 | `github.com/bkcarlos/goparts/download` | `Fetch`、`FetchRanges`、`RangeSource` | [download](download/README.md) |
-| 请求 ID、访问日志、认证、请求体限制 | `github.com/bkcarlos/goparts/middleware` | `Chain`、`RequestID`、`AuthBearer` | [middleware](middleware/README.md) |
-| 令牌桶、三态熔断 | `github.com/bkcarlos/goparts/ratelimit` | `New`、`NewCircuitBreaker` | [ratelimit](ratelimit/README.md) |
+| 请求 ID、访问日志、认证、请求体限制、安全头/CSRF/RealIP | `github.com/bkcarlos/goparts/middleware` | `Chain`、`RequestID`、`Auth[P]`、`SecurityHeaders` | [middleware](middleware/README.md) |
+| 令牌桶、按 key 滑动窗口（防爆破）、三态熔断 | `github.com/bkcarlos/goparts/ratelimit` | `New`、`NewKeyed`、`NewCircuitBreaker` | [ratelimit](ratelimit/README.md) |
 | 有界队列、按 key 保序并发 | `github.com/bkcarlos/goparts/workerpool` | `New`、`NewStream[K]` | [workerpool](workerpool/README.md) |
 | TTL/文件缓存、合并并发 miss | `github.com/bkcarlos/goparts/cache` | `NewMemory`、`NewFile`、`Loader` | [cache](cache/README.md) |
 | 可选 Redis 适配器 | `github.com/bkcarlos/goparts/cache/redis` | `New` | [Redis](cache/redis/README.md) |
@@ -67,16 +67,20 @@
 | SSH/SFTP、多主机与池 | `github.com/bkcarlos/goparts/ssh` | `NewSSHClient`、`NewPool` | [ssh](ssh/README.md) |
 | 版本发布、下载、更新和回滚 | `github.com/bkcarlos/goparts/version` | `Publisher`、`Updater`、`Rollback` | [version](version/README.md) |
 | 通用制品目录与校验下载 | `github.com/bkcarlos/goparts/artifact` | `PackageManager`、`NewHTTPBackend` | [artifact](artifact/README.md) |
+| 周期任务：立即执行、抖动、超时、不重入、panic 恢复 | `github.com/bkcarlos/goparts/scheduler` | `New`、`Add`、`Run`、`Trigger` | [scheduler](scheduler/README.md) |
+| 服务端 JSON 解码/响应、统一错误、分页、内嵌前端 | `github.com/bkcarlos/goparts/httpx` | `DecodeJSON`、`WriteJSON`、`NewErrorResponder`、`SPAHandler` | [httpx](httpx/README.md) |
+| Argon2id 口令、安全令牌、PKCE、防开放重定向 | `github.com/bkcarlos/goparts/authutil` | `NewPasswordHasher`、`NewPrefixedToken`、`ValidateRedirect` | [authutil](authutil/README.md) |
 
 `feishu/user`、`feishu/card`、`feishu/attachment` 和 `feishu/events` 是同一个 Feishu module 下的独立子包，使用各自的配置和客户端。模块间通过参数、回调和小接口组合：例如业务加载配置后传给客户端，把 LLM 流交给卡片接口，把错误记录交给日志或通知出口。
 
 ## 按场景组合
 
-根据当前需求安装对应模块；不必一次引入全部 23 个模块。
+根据当前需求安装对应模块；不必一次引入全部 26 个模块。
 
 | 应用场景 | 建议起步模块 | 后续按需加入 |
 | --- | --- | --- |
 | HTTP 服务 | `config` + `logger` + `middleware` + `apperror` | `lifecycle` 管理退出，`metrics` 接业务监控 |
+| 带登录的 Web 后端 | `middleware` + `httpx` + `authutil` | `ratelimit`（`Keyed` 防爆破）、`scheduler` 清理过期会话、`lifecycle.AddHTTPServer` 优雅停机 |
 | 外部 API 调用 | `httpclient` | `retry` 处理可重复请求，`ratelimit` 控制本地请求速率与熔断 |
 | 飞书通知工具 | `feishu` 根包 | `apperror` 统一告警字段，`ratelimit` 避免集中发送 |
 | 飞书机器人 | `feishu/events` + `feishu/card` | `feishu/user` 操作文档，`attachment` 上传附件，`bitable` 操作表格 |
@@ -230,7 +234,7 @@ replace github.com/bkcarlos/goparts/apperror => /absolute/path/to/goparts/apperr
 
 替换目标是具体模块目录，而不是仓库根目录。开发完成移除本地绝对路径，再用发布版本验证。
 另一种方式是在你自己的开发目录建立 workspace，把业务 module 和所需组件 module 都加入 `use`；
-仓库自带 `go.work` 只管理这 23 个模块，不会自动覆盖仓库外的业务项目。
+仓库自带 `go.work` 只管理这 26 个模块，不会自动覆盖仓库外的业务项目。
 
 ## 配置与默认值
 
@@ -503,6 +507,7 @@ goparts/
 │   ├── events/   # 长连接事件子包，共用 feishu 的 go.mod
 │   └── examples/
 ├── middleware/ ratelimit/ workerpool/ cache/ metrics/
+├── scheduler/ httpx/ authutil/   # 周期任务、服务端 HTTP 辅助、认证原语
 ├── persistcache/ safemap/ filetree/ utils/
 ├── ssh/ version/ artifact/
 ├── tests/        # workspace 跨模块集成测试

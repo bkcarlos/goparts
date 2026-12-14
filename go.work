@@ -25,4 +25,7 @@ use (
 	./retry
 	./storage
 	./download
+	./scheduler
+	./httpx
+	./authutil
 )
