@@ -77,3 +77,20 @@ CORS 并不是认证：允许某个浏览器源不意味着该请求有业务权
 
 本目录 `GOWORK=off go test -race ./...`。测试覆盖鉴权拒绝、CORS 预检、请求 ID 信任边界、
 正文边界、SSE Flush、panic 恢复和访问日志的状态/字节统计。
+
+## 扩展能力（v0.2.0）
+
+- `Middleware` 是类型别名（`= func(http.Handler) http.Handler`），可直接 `r.Use(middleware.RequestID(false))` 接入 chi 等。
+- **可注入错误渲染**：`Recover`、`BodyLimit`、`CORS`、`AuthBearer`、`Auth`、`SameOriginCSRF` 接受 `WithErrorHandler(func(w, r, err))`。
+  `err` 恒为 `*HTTPError`（`Status`、`Message`、`Err`），可用 `errors.Is(err, middleware.ErrBodyTooLarge / ErrPanic / ErrForbidden ...)`
+  分类并输出业务 JSON 或对接 `apperror`。默认仍是纯文本。`Recover` 在响应已开始写出后不再追加错误体。
+- **泛型认证**：`Auth[P](extract, verify, opts...)`，`verify` 返回 `(P, error)`；主体用 `Principal[P](ctx)` 读取。
+  缺少凭据 → 401；错误 `errors.Is(err, ErrForbidden)` → 403（无权限/账号禁用）；其他错误 → 401，可用 `WithStatusFunc` 改映射（如 503）。
+  提取器：`BearerToken`（默认）、`HeaderToken(name)`、`CookieToken(name)`。
+  `WithChallenge(BearerChallenge(metadataURL))` 输出 RFC 9728 的 `resource_metadata`；`WithChallenge("")` 不发送 WWW-Authenticate。
+- **AccessLogWith(AccessLogConfig)**：`LevelFor(r, status)` 按请求降级（`LevelByPath` 把 `/healthz`、`/api/auth/verify` 降到 Debug，5xx 至少 Warn）、
+  `Skip` 完全跳过、`ObserverRequest(r, event)` 透传请求。`AccessEvent.RemoteAddr` 取 `ClientIP(r)`。`AccessLog(logger, observer)` 保持不变。
+- **Web 安全**：`SecurityHeaders(cfg)`（nosniff、X-Frame-Options、Referrer-Policy，可选 CSP/HSTS/Permissions-Policy）；
+  `SameOriginCSRF(cfg)` 对非安全方法依次校验 Origin → Sec-Fetch-Site → Referer 与 Host/`TrustedOrigins`，两者皆无时默认放行（`RejectMissing` 可改为拒绝）；
+  `RealIP(trusted)` 仅在直连对端属于可信 CIDR 时才解析 X-Forwarded-For（自右向左跳过可信代理）/X-Real-IP，用 `ParseTrusted` 解析配置，
+  结果通过 `ClientIP(r)` 读取，不改写 `r.RemoteAddr`。把 `RealIP`、`RequestID` 放在 `AccessLog`、限流外层。

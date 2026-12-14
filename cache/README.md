@@ -67,3 +67,11 @@ Store 是 Get/Set/Delete 的小接口，可以替换供应商。Loader 的合并
 
 模块内 `GOWORK=off go test -race ./...`；测试覆盖副本隔离、TTL、取消不修改值、
 坏文件、大小限制、并发合并和失败后的下一次加载。
+
+## 泛型内存缓存与编解码加载器（v0.2.0）
+
+- `MemoryTyped[K, V]`：进程内 TTL + 容量淘汰 + singleflight（`GetOrLoad`）缓存，读路径使用 `RWMutex`，**不做序列化也不拷贝**，
+  返回的值与缓存共享，必须视为只读（需要修改时替换整个值）。需要跨进程或持久化时用 `Store`。
+- `CodecLoader[T]`：在任意 `Store`（Memory/File/Redis）之上叠加编解码和单飞加载，默认 JSON，`WithCodec` 可换编码。
+  每个调用方各自解码得到独立副本；存储中的坏数据（截断、结构变更）会被删除并重新拉取一次。提供 `LoadOrFetch/Get/Set/Delete`。
+- 字节层 `Memory` 的读路径同样改为 `RWMutex`，过期条目在读到时再加写锁回收。

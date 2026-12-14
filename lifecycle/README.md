@@ -73,3 +73,10 @@ GOWORK=off go vet ./...
 单个 hook 超时会记录错误并继续后续清理，总预算耗尽则结束等待。
 Go 无法强杀 goroutine：超时返回后不配合 context 的函数仍可能运行，
 业务必须避免其继续使用已清理资源。任务 context 保留父级值，取消由停机阶段控制。
+
+## 常用资源 Helper（v0.2.0）
+
+- `AddHTTPServer(m, "http", srv)`：注册 `srv.ListenAndServe` 任务和名为 `http-shutdown` 的 Quiesce 钩子（`Shutdown`，预算耗尽时回退 `Close`），
+  `http.ErrServerClosed` 不算错误，两项注册要么全成功要么全失败。已绑定监听器用 `AddHTTPListener(m, name, srv, ln)`。
+- `Every(interval, fn, opts...)` 返回可直接 `m.Add("jobs", ...)` 的任务：串行不重入、丢弃错过的 tick、恢复 panic。
+  选项：`RunImmediately()`、`OnError(f)`、`StopOnError()`（默认出错后继续运行）。

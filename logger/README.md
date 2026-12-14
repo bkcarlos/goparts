@@ -110,3 +110,11 @@ func NewFileLogger(path string) (*slog.Logger, *logger.RotatingWriter, error) {
 MaxBytes=0 默认 10 MiB，Backups=0 表示轮转后不保留旧文件，负数配置无效。
 `slog.Logger` 的 Info/Error 方法不返回 Writer 错误；若必须感知磁盘失败，应在应用的 Writer 包装层记录失败，
 不能把“调用了 Info”当成可靠持久化确认。
+
+## 可扩展脱敏（v0.2.0）
+
+- `Config.RedactConfig`（非 nil 即启用脱敏，`Redact: true` 快捷开关保持不变）：
+  `ExtraKeys` 追加敏感字段名；`ExcludeKeys` 豁免字段（值原样输出）；`ExtraPatterns` 用正则遮蔽字符串、error 和日志消息中的内容，
+  如 `regexp.MustCompile(`vmcp_[A-Za-z0-9_-]+`)`。`NewRedactingHandler(next, cfg)` 可单独使用。
+- 单条豁免：`slog.Info("admin created", logger.Plain("initial_password", pw))` 只让该属性绕过脱敏，其他字段照常；
+  在没有脱敏处理器时等同 `slog.Any`。把明文密码放进 message 不会被豁免，请用属性。

@@ -167,3 +167,42 @@ func TestConcurrentDefinitionReuse(t *testing.T) {
 		t.Fatal("shared definition changed")
 	}
 }
+
+func TestWithMessageKeepsIdentity(t *testing.T) {
+	base := apperror.New("app.validation", "invalid request", apperror.WithFields(apperror.Fields{"k": "v"}))
+	derived := base.WithMessage("name is required")
+	if derived.Message() != "name is required" || derived.Code() != "app.validation" || base.Message() != "invalid request" {
+		t.Fatalf("%v / %v", derived, base)
+	}
+	if !errors.Is(derived, base) || !errors.Is(base, derived) {
+		t.Fatal("errors.Is must still match by code")
+	}
+	if derived.ErrorFields()["k"] != "v" {
+		t.Fatal("fields lost")
+	}
+	if got := base.WithMessagef("field %q too long (%d)", "bio", 9).Message(); got != `field "bio" too long (9)` {
+		t.Fatal(got)
+	}
+	if base.WithMessage("  ").Message() != "invalid request" {
+		t.Fatal("blank should be ignored")
+	}
+	cause := errors.New("boom")
+	wrapped := base.Wrap(cause, apperror.WithMessage("custom"))
+	if apperror.Describe(wrapped).Message != "custom" || !errors.Is(wrapped, cause) {
+		t.Fatal("option on Wrap")
+	}
+}
+
+func TestMustRegister(t *testing.T) {
+	r := apperror.NewRegistry()
+	r.MustRegister(apperror.Definition{Code: "a.b", Message: "m", Mapping: apperror.Mapping{HTTP: 400}}, apperror.Definition{Code: "c.d", Message: "m"})
+	if _, ok := r.Lookup("c.d"); !ok {
+		t.Fatal("not registered")
+	}
+	defer func() {
+		if recover() == nil {
+			t.Fatal("duplicate must panic")
+		}
+	}()
+	r.MustRegister(apperror.Definition{Code: "a.b", Message: "again"})
+}

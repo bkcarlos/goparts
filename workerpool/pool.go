@@ -12,6 +12,9 @@ import (
 var ErrClosed = errors.New("workerpool: closed")
 var ErrPanic = errors.New("workerpool: task panicked")
 
+// ErrFull is returned by TrySubmit when the queue has no free slot.
+var ErrFull = errors.New("workerpool: queue full")
+
 type Task func(context.Context) error
 type Event struct {
 	Wait, Duration time.Duration
@@ -91,6 +94,60 @@ func (p *Pool) Submit(ctx context.Context, fn Task) error {
 		return nil
 	}
 }
+
+// SubmitWith separates the two contexts that Submit conflates: enqueueCtx only
+// bounds how long the caller waits for a queue slot, while taskCtx is what the
+// task receives when it runs. Pass a request context as enqueueCtx with a short
+// timeout, and context.WithoutCancel(r.Context()) (or a background-derived
+// context) as taskCtx so the task survives the end of the request.
+func (p *Pool) SubmitWith(enqueueCtx, taskCtx context.Context, fn Task) error {
+	if enqueueCtx == nil || taskCtx == nil || fn == nil {
+		return errors.New("workerpool: context/task required")
+	}
+	if err := enqueueCtx.Err(); err != nil {
+		return err
+	}
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	select {
+	case <-p.closing:
+		return ErrClosed
+	default:
+	}
+	select {
+	case <-p.closing:
+		return ErrClosed
+	case <-enqueueCtx.Done():
+		return enqueueCtx.Err()
+	case p.jobs <- job{taskCtx, fn, time.Now()}:
+		return nil
+	}
+}
+
+// TrySubmit never blocks: it returns ErrFull immediately when no queue slot is
+// free (and ErrClosed after Close). It suits best-effort work on hot paths such
+// as touching sessions, audit events or metrics, where dropping beats stalling.
+// The task runs with context.WithoutCancel(ctx), so request values (trace IDs)
+// are kept but the end of the request does not cancel it before it starts.
+func (p *Pool) TrySubmit(ctx context.Context, fn Task) error {
+	if ctx == nil || fn == nil {
+		return errors.New("workerpool: context/task required")
+	}
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	select {
+	case <-p.closing:
+		return ErrClosed
+	default:
+	}
+	select {
+	case p.jobs <- job{context.WithoutCancel(ctx), fn, time.Now()}:
+		return nil
+	default:
+		return ErrFull
+	}
+}
+
 func (p *Pool) Close() {
 	p.once.Do(func() {
 		close(p.closing)
@@ -162,6 +219,39 @@ func (s *Stream[K]) Submit(ctx context.Context, key K, fn Task) error {
 	}
 	_, active := s.queues[key]
 	s.queues[key] = append(s.queues[key], job{ctx, fn, time.Now()})
+	s.pending.Add(1)
+	if !active {
+		s.ready <- key
+	}
+	return nil
+}
+
+// TrySubmit is the non-blocking, drop-on-full variant of Submit; see
+// Pool.TrySubmit for the context rules.
+func (s *Stream[K]) TrySubmit(ctx context.Context, key K, fn Task) error {
+	if ctx == nil || fn == nil {
+		return errors.New("workerpool: context/task required")
+	}
+	select {
+	case <-s.closing:
+		return ErrClosed
+	default:
+	}
+	select {
+	case s.slots <- struct{}{}:
+	default:
+		return ErrFull
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	select {
+	case <-s.closing:
+		<-s.slots
+		return ErrClosed
+	default:
+	}
+	_, active := s.queues[key]
+	s.queues[key] = append(s.queues[key], job{context.WithoutCancel(ctx), fn, time.Now()})
 	s.pending.Add(1)
 	if !active {
 		s.ready <- key

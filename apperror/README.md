@@ -218,3 +218,9 @@ GOWORK=off go vet ./...
 `WithAttrs(slog.Attr...)` 保存 JSON 可序列化的结构化属性快照；`Describe` 返回独立副本。
 `DescribeAll(errors.Join(...))` 分别报告各分支；外层已有编码时由外层归类。
 属性和 guidance 属于可上报内容，不应放入密钥或用户隐私。
+
+## 派生文案与批量注册（v0.2.0）
+
+- `Base.WithMessage(msg)` / `WithMessagef(format, args...)` 与 Option `WithMessage(msg)`：保留 Code、cause、字段，仅替换面向用户的文案，
+  因此 `errors.Is(derived, sentinel)` 依然成立；空白文案被忽略。例如 `ErrValidation.WithMessage("name is required")`。
+- `Registry.MustRegister(defs...)`：包初始化时注册静态错误表，非法或重复定义直接 panic。

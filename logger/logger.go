@@ -12,13 +12,16 @@ import (
 // Config configures a logger. Its zero value writes JSON at INFO to stdout.
 // The caller owns Writer and is responsible for closing or flushing it.
 type Config struct {
-	Redact      bool         // masks sensitive keys and Bearer strings when enabled
-	Format      string       // "json" (default) or "text"
-	Level       slog.Leveler // nil means INFO; use *slog.LevelVar for runtime changes
-	Writer      io.Writer
-	AddSource   bool
-	Service     string
-	Environment string
+	Redact bool // masks sensitive keys and Bearer strings when enabled
+	// RedactConfig, when non-nil, enables redaction (even if Redact is false) with
+	// extra keys, exempt keys and extra patterns on top of the built-in rules.
+	RedactConfig *RedactConfig
+	Format       string       // "json" (default) or "text"
+	Level        slog.Leveler // nil means INFO; use *slog.LevelVar for runtime changes
+	Writer       io.Writer
+	AddSource    bool
+	Service      string
+	Environment  string
 }
 
 // New creates an independent logger without changing slog.Default().
@@ -37,7 +40,9 @@ func New(cfg Config) (*slog.Logger, error) {
 	default:
 		return nil, fmt.Errorf("logger: unsupported format %q", cfg.Format)
 	}
-	if cfg.Redact {
+	if cfg.RedactConfig != nil {
+		h = NewRedactingHandler(h, *cfg.RedactConfig)
+	} else if cfg.Redact {
 		h = RedactingHandler(h)
 	}
 	l := slog.New(h)

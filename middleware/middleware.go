@@ -14,7 +14,9 @@ import (
 	"time"
 )
 
-type Middleware func(http.Handler) http.Handler
+// Middleware is a type alias, so chi/net-http style routers accept it directly
+// (r.Use(middleware.RequestID(false))) and plain func values interchange freely.
+type Middleware = func(http.Handler) http.Handler
 
 func Chain(h http.Handler, m ...Middleware) http.Handler {
 	for i := len(m) - 1; i >= 0; i-- {
@@ -53,6 +55,9 @@ type AccessEvent struct {
 	Status                  int
 	Bytes                   int64
 	Duration                time.Duration
+	// RemoteAddr is ClientIP(r): the RealIP result when that middleware ran
+	// outside AccessLog, otherwise the host part of r.RemoteAddr.
+	RemoteAddr string
 }
 type recorder struct {
 	http.ResponseWriter
@@ -88,11 +93,56 @@ func (w *recorder) Write(b []byte) (int, error) {
 	return n, err
 }
 
-// ResponseController can reach Flush/Hijack through Unwrap. AccessLog never logs
-// queries, headers or bodies. observer and logger must be concurrent-safe.
+// AccessLog logs every request at Info. It is AccessLogWith with only Logger
+// and Observer set. See AccessLogWith for level control and skipping.
 func AccessLog(logger *slog.Logger, observer func(AccessEvent)) Middleware {
+	return AccessLogWith(AccessLogConfig{Logger: logger, Observer: observer})
+}
+
+// AccessLogConfig tunes AccessLogWith. All fields are optional and every
+// callback must be safe for concurrent use.
+type AccessLogConfig struct {
+	Logger *slog.Logger
+	// Observer receives each event without request access.
+	Observer func(AccessEvent)
+	// ObserverRequest also receives the request (context, headers, ...).
+	ObserverRequest func(*http.Request, AccessEvent)
+	// LevelFor picks the log level per request and final status; nil means Info.
+	// Use it to demote health/verify endpoints to Debug, e.g. with LevelByPath.
+	LevelFor func(r *http.Request, status int) slog.Level
+	// Skip suppresses both the log line and the observers for a request.
+	Skip func(*http.Request) bool
+}
+
+// LevelByPath returns a LevelFor that maps exact URL paths to levels and uses
+// def for the rest. Failures (status >= 500) are never demoted below Warn.
+func LevelByPath(def slog.Level, overrides map[string]slog.Level) func(*http.Request, int) slog.Level {
+	snapshot := make(map[string]slog.Level, len(overrides))
+	for k, v := range overrides {
+		snapshot[k] = v
+	}
+	return func(r *http.Request, status int) slog.Level {
+		level := def
+		if v, ok := snapshot[r.URL.Path]; ok {
+			level = v
+		}
+		if status >= 500 && level < slog.LevelWarn {
+			level = slog.LevelWarn
+		}
+		return level
+	}
+}
+
+// AccessLogWith never logs queries, headers or bodies. ResponseController can
+// reach Flush/Hijack through Unwrap. Place RealIP and RequestID outside it so
+// the event carries the resolved client address and request ID.
+func AccessLogWith(cfg AccessLogConfig) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if cfg.Skip != nil && cfg.Skip(r) {
+				next.ServeHTTP(w, r)
+				return
+			}
 			start := time.Now()
 			rw := &recorder{ResponseWriter: w}
 			defer func() {
@@ -100,21 +150,34 @@ func AccessLog(logger *slog.Logger, observer func(AccessEvent)) Middleware {
 				if status == 0 {
 					status = 200
 				}
-				e := AccessEvent{r.Method, r.URL.Path, ID(r.Context()), status, rw.bytes, time.Since(start)}
-				if observer != nil {
-					observer(e)
+				e := AccessEvent{Method: r.Method, Path: r.URL.Path, RequestID: ID(r.Context()), Status: status, Bytes: rw.bytes, Duration: time.Since(start), RemoteAddr: ClientIP(r)}
+				if cfg.Observer != nil {
+					cfg.Observer(e)
 				}
-				if logger != nil {
-					logger.InfoContext(r.Context(), "http_request", "method", e.Method, "path", e.Path, "request_id", e.RequestID, "status", e.Status, "bytes", e.Bytes, "duration", e.Duration)
+				if cfg.ObserverRequest != nil {
+					cfg.ObserverRequest(r, e)
+				}
+				if cfg.Logger != nil {
+					level := slog.LevelInfo
+					if cfg.LevelFor != nil {
+						level = cfg.LevelFor(r, status)
+					}
+					cfg.Logger.Log(r.Context(), level, "http_request", "method", e.Method, "path", e.Path, "request_id", e.RequestID, "status", e.Status, "bytes", e.Bytes, "duration", e.Duration, "remote_addr", e.RemoteAddr)
 				}
 			}()
 			next.ServeHTTP(rw, r)
 		})
 	}
 }
-func Recover(onPanic func(context.Context, any)) Middleware {
+
+// Recover converts handler panics into a 500 response (unless the response was
+// already started) after calling onPanic. http.ErrAbortHandler is re-panicked.
+// Use WithErrorHandler to render a custom body.
+func Recover(onPanic func(context.Context, any), opts ...Option) Middleware {
+	cfg := newOptions(opts)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			tw := &trackWriter{ResponseWriter: w}
 			defer func() {
 				if p := recover(); p != nil {
 					if p == http.ErrAbortHandler {
@@ -123,10 +186,13 @@ func Recover(onPanic func(context.Context, any)) Middleware {
 					if onPanic != nil {
 						onPanic(r.Context(), p)
 					}
-					http.Error(w, "internal server error", 500)
+					if tw.wrote {
+						return
+					}
+					cfg.fail(w, r, http.StatusInternalServerError, "internal server error", ErrPanic)
 				}
 			}()
-			next.ServeHTTP(w, r)
+			next.ServeHTTP(tw, r)
 		})
 	}
 }
@@ -135,15 +201,19 @@ func Recover(onPanic func(context.Context, any)) Middleware {
 func Timeout(d time.Duration) Middleware {
 	return func(next http.Handler) http.Handler { return http.TimeoutHandler(next, d, "request timed out") }
 }
-func BodyLimit(bytes int64) Middleware {
+
+// BodyLimit rejects declared oversize bodies with 413 and caps streamed bodies
+// via http.MaxBytesReader. Use WithErrorHandler to render the 413 as JSON.
+func BodyLimit(bytes int64, opts ...Option) Middleware {
+	cfg := newOptions(opts)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if bytes < 0 {
-				http.Error(w, "invalid body limit", 500)
+				cfg.fail(w, r, http.StatusInternalServerError, "invalid body limit", ErrInvalidConfig)
 				return
 			}
 			if r.ContentLength > bytes {
-				http.Error(w, "request too large", 413)
+				cfg.fail(w, r, http.StatusRequestEntityTooLarge, "request too large", ErrBodyTooLarge)
 				return
 			}
 			r.Body = http.MaxBytesReader(w, r.Body, bytes)
@@ -153,18 +223,18 @@ func BodyLimit(bytes int64) Middleware {
 }
 
 // AuthBearer accepts a validator so keys may rotate without rebuilding handlers.
-func AuthBearer(validate func(context.Context, string) bool) Middleware {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			parts := strings.Fields(r.Header.Get("Authorization"))
-			if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") || validate == nil || !validate(r.Context(), parts[1]) {
-				w.Header().Set("WWW-Authenticate", "Bearer")
-				http.Error(w, "unauthorized", 401)
-				return
+// It only answers allow/deny; use Auth to carry a principal or return 403.
+func AuthBearer(validate func(context.Context, string) bool, opts ...Option) Middleware {
+	var verify func(context.Context, string) (struct{}, error)
+	if validate != nil {
+		verify = func(ctx context.Context, token string) (struct{}, error) {
+			if !validate(ctx, token) {
+				return struct{}{}, ErrUnauthorized
 			}
-			next.ServeHTTP(w, r)
-		})
+			return struct{}{}, nil
+		}
 	}
+	return authenticate(BearerToken, verify, false, opts)
 }
 func StaticToken(expected string) func(context.Context, string) bool {
 	return func(_ context.Context, actual string) bool {
@@ -178,7 +248,8 @@ type CORSConfig struct {
 	MaxAge                    time.Duration
 }
 
-func CORS(cfg CORSConfig) Middleware {
+func CORS(cfg CORSConfig, opts ...Option) Middleware {
+	fail := newOptions(opts)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			origin := r.Header.Get("Origin")
@@ -194,7 +265,7 @@ func CORS(cfg CORSConfig) Middleware {
 				}
 			}
 			if !allowed {
-				http.Error(w, "origin forbidden", 403)
+				fail.fail(w, r, http.StatusForbidden, "origin forbidden", ErrOriginForbidden)
 				return
 			}
 			w.Header().Set("Access-Control-Allow-Origin", origin)
@@ -206,12 +277,12 @@ func CORS(cfg CORSConfig) Middleware {
 				w.Header().Add("Vary", "Access-Control-Request-Headers")
 				method := r.Header.Get("Access-Control-Request-Method")
 				if !contains(cfg.Methods, method) {
-					http.Error(w, "method forbidden", 403)
+					fail.fail(w, r, http.StatusForbidden, "method forbidden", ErrOriginForbidden)
 					return
 				}
 				for _, h := range strings.Split(r.Header.Get("Access-Control-Request-Headers"), ",") {
 					if h = strings.TrimSpace(h); h != "" && !containsFold(cfg.Headers, h) {
-						http.Error(w, "header forbidden", 403)
+						fail.fail(w, r, http.StatusForbidden, "header forbidden", ErrOriginForbidden)
 						return
 					}
 				}

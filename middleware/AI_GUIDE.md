@@ -21,7 +21,7 @@ go doc github.com/bkcarlos/goparts/middleware.RequestID
 
 ## API 导航
 
-`Chain`、`RequestID`、`BodyLimit`、`AuthBearer`。这里只列入口，不替代参数和返回值声明。
+`Chain`、`RequestID`、`BodyLimit`、`AuthBearer`、`Auth[P]`/`Principal[P]`、`WithErrorHandler`、`AccessLogWith`、`SecurityHeaders`、`SameOriginCSRF`、`RealIP`/`ClientIP`。这里只列入口，不替代参数和返回值声明。
 
 源码：[middleware.go](middleware.go)。
 
@@ -32,6 +32,10 @@ go doc github.com/bkcarlos/goparts/middleware.RequestID
 - Chain 第一个中间件最外层；若预检不需认证，将 CORS 放在认证外层。
 - 未知 Content-Length 时仍需在读取 Body 时处理 MaxBytesError。
 - Timeout 缓冲响应，不用于 SSE/WebSocket；限流请显式组合 ratelimit。
+
+- `Middleware` 是类型别名；需要 JSON 错误体时给 `Recover/BodyLimit/CORS/Auth*` 传 `WithErrorHandler`，参数 err 是 `*HTTPError`。
+- 需要认证主体或区分 401/403 用 `Auth[P]`（verify 返回 `ErrForbidden` 即 403），不要用只返回 bool 的 `AuthBearer`。
+- `RealIP` 只信任 `ParseTrusted` 给出的网关；它必须在 `AccessLog` 与限流外层，否则读到的是网关地址。
 
 ## 使用方验证
 

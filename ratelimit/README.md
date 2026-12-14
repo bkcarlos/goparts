@@ -77,3 +77,18 @@ operation 的 panic 计为故障并继续向外传播。旧请求完成不会覆
 应明确一次“重试整体”还是每次“单独尝试”计入熔断。
 
 模块内执行 `GOWORK=off go test -race ./...`；根目录 `make stress` 重复验证竞争与状态切换。
+
+## 按 Key 限流 / 防爆破：Keyed（v0.2.0）
+
+`NewKeyed(KeyedConfig{Limit, Window, Mode})` 按 IP、IP+用户名或租户独立计数，`Mode` 为 `SlidingWindow`（精确滑动窗口，
+每个 key 至多保存 Limit 个时间戳）或 `FixedWindow`（O(1) 内存，窗口边界可能突发）。检查与记账分离：
+
+```go
+if ok, retry := k.Check(ip + "|" + user); !ok { /* 429 + Retry-After: retry */ }
+if loginFailed { k.Record(key) } else { k.Reset(key) }
+```
+
+- `Allow/Check` 只读，不消耗额度；`Record` 记一次事件；`Reset` 清除（登录成功后调用）；`Count` 查询窗口内次数。
+- `Take(key)` 原子「检查并记账」，适合普通接口限流（被拒绝时不记账）。
+- 过期 key 在写入时每个 Window 惰性清理一次，也可从定时器调用 `Cleanup()`；`Len()` 可用于监控。
+- 进程内状态，多副本各自计数；key 应使用已校验的客户端地址（见 `middleware.RealIP`/`ClientIP`），避免攻击者伪造 key 扩大内存。

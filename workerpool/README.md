@@ -80,3 +80,11 @@ observer 同步运行，需及时返回、支持并发且不能 panic；不要�
 
 模块内执行 `GOWORK=off go test -race ./...`；仓库根目录 `make stress` 重复验证
 排空、取消、关闭并发提交、panic、观察事件和同 key 顺序。
+
+## 非阻塞投递与上下文分离（v0.2.0）
+
+- `Pool.TrySubmit(ctx, fn)` / `Stream.TrySubmit(ctx, key, fn)`：队列满立即返回 `ErrFull`，不会阻塞调用方，适合热路径上的
+  best-effort 任务（刷新会话活跃时间、审计、指标）。任务以 `context.WithoutCancel(ctx)` 运行：保留 trace 等 Value，
+  但请求结束不会让任务入队即取消。需要有限等待时用 `Pool.SubmitWith(enqueueCtx, taskCtx, fn)`：
+  `enqueueCtx` 只限制等待队列的时长，`taskCtx` 才是任务收到的上下文。
+- 丢弃由调用方决定：`if errors.Is(err, workerpool.ErrFull) { /* 计数或忽略 */ }`。

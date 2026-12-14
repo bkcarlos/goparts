@@ -62,34 +62,57 @@ func (m *Manager) OnQuiesce(name string, hook func(context.Context) error, optio
 	return m.register(name, hook, "quiesce", options...)
 }
 func (m *Manager) register(name string, fn func(context.Context) error, phase string, options ...Option) error {
+	return m.registerAll(registration{name, fn, phase, options})
+}
+
+type registration struct {
+	name    string
+	fn      func(context.Context) error
+	phase   string
+	options []Option
+}
+
+// registerAll validates every registration first, then adds them together, so
+// a multi-part helper never leaves half of its hooks registered.
+func (m *Manager) registerAll(regs ...registration) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.started {
 		return ErrAlreadyStarted
 	}
-	if name == "" || fn == nil {
-		return errors.New("lifecycle: name and function are required")
-	}
+	taken := map[string]bool{}
 	for _, e := range append(append(append([]entry(nil), m.tasks...), m.hooks...), m.quiesce...) {
-		if e.name == name {
-			return fmt.Errorf("lifecycle: duplicate name %q", name)
+		taken[e.name] = true
+	}
+	entries := make([]entry, len(regs))
+	for i, r := range regs {
+		if r.name == "" || r.fn == nil {
+			return errors.New("lifecycle: name and function are required")
 		}
-	}
-	e := entry{name: name, fn: fn}
-	for _, o := range options {
-		if o != nil {
-			o(&e)
+		if taken[r.name] {
+			return fmt.Errorf("lifecycle: duplicate name %q", r.name)
 		}
+		taken[r.name] = true
+		e := entry{name: r.name, fn: r.fn}
+		for _, o := range r.options {
+			if o != nil {
+				o(&e)
+			}
+		}
+		if e.budget < 0 {
+			return errors.New("lifecycle: negative stop budget")
+		}
+		entries[i] = e
 	}
-	if e.budget < 0 {
-		return errors.New("lifecycle: negative stop budget")
-	}
-	if phase == "quiesce" {
-		m.quiesce = append(m.quiesce, e)
-	} else if phase == "stop" {
-		m.hooks = append(m.hooks, e)
-	} else {
-		m.tasks = append(m.tasks, e)
+	for i, r := range regs {
+		switch r.phase {
+		case "quiesce":
+			m.quiesce = append(m.quiesce, entries[i])
+		case "stop":
+			m.hooks = append(m.hooks, entries[i])
+		default:
+			m.tasks = append(m.tasks, entries[i])
+		}
 	}
 	return nil
 }

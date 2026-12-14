@@ -4,6 +4,7 @@ package apperror
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -99,6 +100,28 @@ func (e *Base) With(options ...Option) *Base {
 		}
 	}
 	return &copy
+}
+
+// WithMessage returns a copy with a different user-facing message while keeping
+// the code (so errors.Is against the original definition still matches), cause,
+// fields and attributes. A blank message leaves the message unchanged. Use it to
+// derive a specific error from a sentinel: ErrValidation.WithMessage("name is required").
+func (e *Base) WithMessage(message string) *Base {
+	return e.With(WithMessage(message))
+}
+
+// WithMessagef is WithMessage with fmt.Sprintf formatting.
+func (e *Base) WithMessagef(format string, args ...any) *Base {
+	return e.With(WithMessage(fmt.Sprintf(format, args...)))
+}
+
+// WithMessage is an Option that replaces the message; blank values are ignored.
+func WithMessage(message string) Option {
+	return func(e *Base) {
+		if strings.TrimSpace(message) != "" {
+			e.message = message
+		}
+	}
 }
 
 // Wrap preserves cause for errors.Is/As and adds an outer classification.

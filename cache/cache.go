@@ -24,7 +24,7 @@ type entry struct {
 	expires, created time.Time
 }
 type Memory struct {
-	mu      sync.Mutex
+	mu      sync.RWMutex
 	entries map[string]entry
 	max     int
 	observe func(Event)
@@ -51,14 +51,19 @@ func (m *Memory) Get(ctx context.Context, key string) (value []byte, hit bool, e
 	if err = ctx.Err(); err != nil {
 		return
 	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
+	m.mu.RLock()
 	e, ok := m.entries[key]
+	m.mu.RUnlock()
 	if !ok {
 		return nil, false, nil
 	}
 	if !e.expires.IsZero() && !time.Now().Before(e.expires) {
-		delete(m.entries, key)
+		// Reap under the write lock, re-checking: a concurrent Set may have refreshed it.
+		m.mu.Lock()
+		if cur, ok := m.entries[key]; ok && !cur.expires.IsZero() && !time.Now().Before(cur.expires) {
+			delete(m.entries, key)
+		}
+		m.mu.Unlock()
 		return nil, false, nil
 	}
 	return append([]byte(nil), e.value...), true, nil

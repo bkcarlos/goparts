@@ -132,3 +132,15 @@ YAML 示例文件见 [config.yaml](examples/basic/config.yaml)。原有 JSON 文
 递归类型不会无限分配。已存在的嵌套结构体会执行自己的 Validate。
 字符串支持 `url:"true"`（HTTP/S，无 userinfo）、`host:"true"`（主机名/IP）、
 `oneof:"dev,prod"`、`regex:"^[a-z]+$"`。业务跨字段规则继续使用 Validate。
+
+## .env、可选文件层与空值（v0.2.0）
+
+- `FormatDotEnv`：读取 `KEY=VALUE`（支持 `#` 注释、`export` 前缀、双引号转义、单引号字面量、行尾 ` # 注释`，不做变量展开和多行值）。
+  只有匹配字段 `env` 标签（含 `EnvPrefix`）的键会生效，其余键忽略；文件名为 `.env`、`.env.*`、`*.env` 时自动识别。
+  语法错误只报行号，不回显值。真实环境变量始终优先于 .env 文件。
+- `Options.OptionalFiles`：按顺序叠加，文件不存在则跳过（存在但内容非法仍报错）。
+- `Options.FallbackFiles`：候选列表，只加载第一个存在的，如 `{".env", "/etc/vouch/vouch.env"}`。
+  优先级从低到高：默认值 → `Files` → `File` → `OptionalFiles` → `FallbackFiles` → 环境变量。
+- `Options.IgnoreBlankEnv`：空或全空白的环境变量/.env 值视为未设置，`KEY=` 占位不再覆盖默认值或导致 bool/Duration 解析失败。
+- 元素实现 `encoding.TextUnmarshaler` 的切片（如 `[]netip.Prefix`）支持逗号分隔，原有 JSON 数组写法仍可用；
+  其他非字符串切片（如 `[]int`）保持仅 JSON 数组。

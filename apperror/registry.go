@@ -32,6 +32,16 @@ func (r *Registry) Register(d Definition) error {
 	r.definitions[d.Code] = d
 	return nil
 }
+
+// MustRegister registers definitions and panics on the first invalid or
+// duplicate one. It is meant for package-level init of static error tables.
+func (r *Registry) MustRegister(defs ...Definition) {
+	for _, d := range defs {
+		if err := r.Register(d); err != nil {
+			panic(fmt.Sprintf("apperror: MustRegister(%q): %v", d.Code, err))
+		}
+	}
+}
 func (r *Registry) Lookup(code string) (Definition, bool) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
